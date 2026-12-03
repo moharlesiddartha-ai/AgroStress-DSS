@@ -1,0 +1,14 @@
+numpy
+pandas
+scikit-learn
+matplotlib
+seaborn
+joblib
+uvicorn
+fastapi
+sqlalchemy>=2.0.0
+pymysql>=1.1.0
+cryptography>=42.0.0
+python-dotenv>=1.0.0
+PyJWT>=2.8.0
+bcrypt>=4.1.0
