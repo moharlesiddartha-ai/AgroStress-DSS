@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Crop Stress &amp; Irrigation Priority Decision Support System</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">CS</div>
+        <div>
+          <h1 class="brand-title">AgroStress DSS</h1>
+          <p class="brand-subtitle">Crop Stress &amp; Irrigation</p>
+        </div>
+      </div>
+
+      <nav class="nav-list" aria-label="Main Navigation">
+        <button class="nav-item active" data-section="overview" type="button">
+          <span>1. Overview</span>
+        </button>
+        <button class="nav-item" data-section="fields" type="button">
+          <span>2. Add / Manage Fields</span>
+        </button>
+        <button class="nav-item" data-section="predict" type="button">
+          <span>3. Crop Stress Prediction</span>
+        </button>
+        <button class="nav-item" data-section="priority" type="button">
+          <span>4. Irrigation Priority</span>
+        </button>
+        <button class="nav-item" data-section="water" type="button">
+          <span>5. Water Management</span>
+        </button>
+        <button class="nav-item" data-section="insights" type="button">
+          <span>6. Environmental Insights</span>
+        </button>
+        <button class="nav-item" data-section="reports" type="button">
+          <span>7. Reports</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-account-box" id="userAccountBox">
+          <div class="user-account-info">
+            <strong id="currentUserName">Guest Session</strong>
+            <span class="muted-small" id="currentUserMobile">Sign in to save personal fields</span>
+          </div>
+          <div class="user-account-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="openAuthModalBtn">Sign In / Register</button>
+            <button type="button" class="btn btn-ghost btn-sm hidden" id="logoutBtn">Sign Out</button>
+          </div>
+        </div>
+        <p class="muted-small" style="margin-top: 10px;">
+          ML predictions &amp; field records are persisted via FastAPI and MySQL.
+        </p>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="main-area">
+      <!-- Top Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="menu-toggle" id="menuToggleBtn" type="button" aria-label="Toggle Menu">&#9776;</button>
+          <div>
+            <h2 id="pageTitle">Overview</h2>
+            <p class="topbar-subtitle" id="pageSubtitle">Farm-wide crop stress summary, field status, and immediate irrigation alerts</p>
+          </div>
+        </div>
+
+        <div class="topbar-controls">
+          <div class="api-config">
+            <label for="apiUrlInput" class="sr-only">FastAPI Base URL</label>
+            <input
+              type="url"
+              id="apiUrlInput"
+              value="http://127.0.0.1:8000"
+              placeholder="http://127.0.0.1:8000"
+              title="FastAPI Backend URL"
+            />
+            <button type="button" class="btn btn-secondary btn-sm" id="saveApiUrlBtn">Connect</button>
+          </div>
+          <span class="api-status checking" id="apiStatusBadge" title="FastAPI connection status">Checking API...</span>
+          <button type="button" class="btn btn-primary btn-sm" id="refreshAllBtn">
+            Refresh Predictions
+          </button>
+        </div>
+      </header>
+
+      <!-- Global Notifications / High-Risk Alert Banner -->
+      <div id="highRiskAlertBanner" class="alert-banner alert-danger hidden" role="alert">
+        <div class="alert-banner-content">
+          <strong>High-Risk Alert:</strong>
+          <span id="highRiskAlertText"></span>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-danger" id="viewHighRiskBtn">
+          Filter High-Risk Fields
+        </button>
+      </div>
+
+      <div id="toastBanner" class="toast hidden" role="status" aria-live="polite"></div>
+
+      <!-- Content Sections -->
+      <main class="content">
+        <!-- 1. OVERVIEW SECTION -->
+        <section id="section-overview" class="page-section active">
+          <div class="kpi-grid">
+            <article class="kpi-card">
+              <span class="kpi-label">Total Registered Fields</span>
+              <strong class="kpi-value" id="kpiTotalFields">0</strong>
+              <span class="kpi-meta" id="kpiPredictedCount">0 predicted via ML</span>
+            </article>
+            <article class="kpi-card kpi-high">
+              <span class="kpi-label">High-Risk Fields</span>
+              <strong class="kpi-value" id="kpiHighRisk">0</strong>
+              <span class="kpi-meta">Model class: Severe</span>
+            </article>
+            <article class="kpi-card kpi-medium">
+              <span class="kpi-label">Medium-Risk Fields</span>
+              <strong class="kpi-value" id="kpiMediumRisk">0</strong>
+              <span class="kpi-meta">Model class: Moderate</span>
+            </article>
+            <article class="kpi-card kpi-low">
+              <span class="kpi-label">Low-Risk Fields</span>
+              <strong class="kpi-value" id="kpiLowRisk">0</strong>
+              <span class="kpi-meta">Model class: Low</span>
+            </article>
+            <article class="kpi-card kpi-water">
+              <span class="kpi-label">Available Water Resources</span>
+              <strong class="kpi-value" id="kpiRemainingWater">0 m&sup3;</strong>
+              <span class="kpi-meta" id="kpiTotalWaterMeta">of 0 m&sup3; total</span>
+            </article>
+            <article class="kpi-card kpi-urgent">
+              <span class="kpi-label">Immediate Irrigation Needed</span>
+              <strong class="kpi-value" id="kpiImmediateIrrigation">0</strong>
+              <span class="kpi-meta">High-risk or critical moisture</span>
+            </article>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Field Monitoring Summary</h3>
+                <p class="muted-small">Search, filter, and monitor live ML stress predictions and irrigation status across fields.</p>
+              </div>
+              <div class="card-actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="loadDemoFieldsBtn">Load Sample Fields</button>
+                <button type="button" class="btn btn-primary btn-sm" data-goto="fields">+ Add New Field</button>
+              </div>
+            </div>
+
+            <div class="filter-bar">
+              <input type="text" id="overviewSearch" placeholder="Search by field name or ID..." />
+              <select id="overviewCropFilter">
+                <option value="">All Crops</option>
+              </select>
+              <select id="overviewRiskFilter">
+                <option value="">All Risk Levels</option>
+                <option value="HIGH">High Risk (Severe)</option>
+                <option value="MEDIUM">Medium Risk (Moderate)</option>
+                <option value="LOW">Low Risk (Low)</option>
+                <option value="UNPREDICTED">Not Yet Predicted</option>
+              </select>
+              <label class="checkbox-inline">
+                <input type="checkbox" id="overviewHighRiskOnly" />
+                <span>High-Risk Only</span>
+              </label>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Field</th>
+                    <th>Crop</th>
+                    <th>Growth Stage</th>
+                    <th>Soil Moisture</th>
+                    <th>Temp (&deg;C)</th>
+                    <th>Humidity (%)</th>
+                    <th>Rainfall (7d mm)</th>
+                    <th>Stress Risk</th>
+                    <th>Irrigation Status</th>
+                  </tr>
+                </thead>
+                <tbody id="overviewTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. ADD / MANAGE FIELDS SECTION -->
+        <section id="section-fields" class="page-section">
+          <div class="two-col-layout">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 id="fieldFormTitle">Register Agricultural Field</h3>
+                  <p class="muted-small">Enter field metadata and agricultural parameters required by the FastAPI ML model.</p>
+                </div>
+                <div class="card-actions">
+                  <button type="button" class="btn btn-secondary btn-sm" id="fillFieldDefaultsBtn">Fill Typical Values</button>
+                </div>
+              </div>
+
+              <form id="fieldForm" class="form-grid">
+                <input type="hidden" id="editingFieldInternalId" value="" />
+
+                <div class="form-group">
+                  <label for="fieldCode">Field ID *</label>
+                  <input type="text" id="fieldCode" required placeholder="e.g. FLD_101" />
+                </div>
+                <div class="form-group">
+                  <label for="fieldName">Field Name *</label>
+                  <input type="text" id="fieldName" required placeholder="e.g. North Paddy Plot" />
+                </div>
+                <div class="form-group">
+                  <label for="fieldArea">Field Area *</label>
+                  <div class="input-split">
+                    <input type="number" id="fieldArea" required min="0.1" step="0.1" value="5" />
+                    <select id="fieldAreaUnit">
+                      <option value="hectares">Hectares</option>
+                      <option value="acres">Acres</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label for="fCropType">Crop Type *</label>
+                  <select id="fCropType" required></select>
+                </div>
+                <div class="form-group">
+                  <label for="fGrowthStage">Growth Stage *</label>
+                  <select id="fGrowthStage" required></select>
+                </div>
+                <div class="form-group">
+                  <label for="fSoilType">Soil Type *</label>
+                  <select id="fSoilType" required></select>
+                </div>
+
+                <div class="form-group">
+                  <label for="fSoilMoisture">Soil Moisture (%) *</label>
+                  <input type="number" id="fSoilMoisture" required min="0" max="100" step="0.01" placeholder="0 - 100" />
+                </div>
+                <div class="form-group">
+                  <label for="fTemperature">Air Temperature (&deg;C) *</label>
+                  <input type="number" id="fTemperature" required step="0.01" placeholder="e.g. 32.5" />
+                </div>
+                <div class="form-group">
+                  <label for="fHumidity">Relative Humidity (%) *</label>
+                  <input type="number" id="fHumidity" required min="0" max="100" step="0.01" placeholder="0 - 100" />
+                </div>
+                <div class="form-group">
+                  <label for="fRainfall">7-Day Rainfall (mm) *</label>
+                  <input type="number" id="fRainfall" required min="0" step="0.01" placeholder="e.g. 2.5" />
+                </div>
+                <div class="form-group">
+                  <label for="fHistStressDays">Historical Stress Days (30d) *</label>
+                  <input type="number" id="fHistStressDays" required min="0" max="30" step="1" placeholder="0 - 30" />
+                </div>
+                <div class="form-group">
+                  <label for="fNdvi">NDVI (-1 to 1) *</label>
+                  <input type="number" id="fNdvi" required min="-1" max="1" step="0.001" placeholder="e.g. 0.55" />
+                </div>
+
+                <div class="form-group">
+                  <label for="fSolarRadiation">Solar Radiation (MJ/m&sup2;) *</label>
+                  <input type="number" id="fSolarRadiation" required min="0" step="0.01" placeholder="e.g. 19.5" />
+                </div>
+                <div class="form-group">
+                  <label for="fWindSpeed">Wind Speed (m/s) *</label>
+                  <input type="number" id="fWindSpeed" required min="0" step="0.01" placeholder="e.g. 2.5" />
+                </div>
+                <div class="form-group">
+                  <label for="fVpd">Vapor Pressure Deficit (kPa) *</label>
+                  <input type="number" id="fVpd" required min="0" step="0.01" placeholder="e.g. 1.8" />
+                </div>
+
+                <div class="form-group">
+                  <label for="fEt0">Ref. Evapotranspiration ET0 (mm) *</label>
+                  <input type="number" id="fEt0" required min="0" step="0.01" placeholder="e.g. 4.2" />
+                </div>
+                <div class="form-group">
+                  <label for="fEtc">Crop Evapotranspiration ETc (mm) *</label>
+                  <input type="number" id="fEtc" required min="0" step="0.01" placeholder="e.g. 4.8" />
+                </div>
+                <div class="form-group">
+                  <label for="fEta">Actual Evapotranspiration ETa (mm) *</label>
+                  <input type="number" id="fEta" required min="0" step="0.01" placeholder="e.g. 2.4" />
+                </div>
+                <div class="form-group">
+                  <label for="fEsi">Evaporative Stress Index (ESI) *</label>
+                  <input type="number" id="fEsi" required step="0.001" placeholder="e.g. 0.50" />
+                </div>
+
+                <div class="form-actions full-span">
+                  <button type="submit" class="btn btn-primary" id="saveAndPredictFieldBtn">
+                    Save &amp; Predict Stress Risk
+                  </button>
+                  <button type="button" class="btn btn-secondary" id="saveFieldOnlyBtn">
+                    Save Without Predicting
+                  </button>
+                  <button type="button" class="btn btn-ghost hidden" id="cancelFieldEditBtn">
+                    Cancel Edit
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Registered Fields</h3>
+                  <p class="muted-small">All registered agricultural plots and their latest ML prediction status.</p>
+                </div>
+              </div>
+
+              <div class="filter-bar">
+                <input type="text" id="fieldsSearch" placeholder="Search field name or ID..." />
+                <select id="fieldsCropFilter">
+                  <option value="">All Crops</option>
+                </select>
+                <select id="fieldsRiskFilter">
+                  <option value="">All Risk Levels</option>
+                  <option value="HIGH">High Risk</option>
+                  <option value="MEDIUM">Medium Risk</option>
+                  <option value="LOW">Low Risk</option>
+                  <option value="UNPREDICTED">Unpredicted</option>
+                </select>
+              </div>
+
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>ID &amp; Name</th>
+                      <th>Crop / Stage</th>
+                      <th>Area</th>
+                      <th>Moisture / Soil</th>
+                      <th>Predicted Risk</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="fieldsTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. CROP STRESS PREDICTION SECTION -->
+        <section id="section-predict" class="page-section">
+          <div class="two-col-layout">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>ML Crop Stress Prediction</h3>
+                  <p class="muted-small">Sends all 16 model features directly to FastAPI <code>POST /predict</code>.</p>
+                </div>
+                <div class="card-actions">
+                  <button type="button" class="btn btn-secondary btn-sm" data-preset="low">Low Sample</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-preset="moderate">Moderate Sample</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-preset="severe">Severe Sample</button>
+                </div>
+              </div>
+
+              <div class="preset-loader">
+                <label for="predictFieldSelect">Optional: Load parameters from registered field</label>
+                <div class="input-split">
+                  <select id="predictFieldSelect">
+                    <option value="">-- Manual Input --</option>
+                  </select>
+                  <button type="button" class="btn btn-secondary btn-sm" id="loadFieldToPredictBtn">Load Field</button>
+                </div>
+              </div>
+
+              <form id="predictForm" class="form-grid">
+                <div class="form-group">
+                  <label for="pCropType">Crop Type *</label>
+                  <select id="pCropType" required></select>
+                </div>
+                <div class="form-group">
+                  <label for="pGrowthStage">Growth Stage *</label>
+                  <select id="pGrowthStage" required></select>
+                </div>
+                <div class="form-group">
+                  <label for="pSoilType">Soil Type *</label>
+                  <select id="pSoilType" required></select>
+                </div>
+
+                <div class="form-group">
+                  <label for="pSoilMoisture">Soil Moisture (%) *</label>
+                  <input type="number" id="pSoilMoisture" required min="0" max="100" step="0.01" />
+                </div>
+                <div class="form-group">
+                  <label for="pTemperature">Air Temperature (&deg;C) *</label>
+                  <input type="number" id="pTemperature" required step="0.01" />
+                </div>
+                <div class="form-group">
+                  <label for="pHumidity">Relative Humidity (%) *</label>
+                  <input type="number" id="pHumidity" required min="0" max="100" step="0.01" />
+                </div>
+
+                <div class="form-group">
+                  <label for="pRainfall">7-Day Rainfall (mm) *</label>
+                  <input type="number" id="pRainfall" required min="0" step="0.01" />
+                </div>
+                <div class="form-group">
+                  <label for="pHistStressDays">Historical Stress Days (30d) *</label>
+                  <input type="number" id="pHistStressDays" required min="0" max="30" step="1" />
+                </div>
+                <div class="form-group">
+                  <label for="pNdvi">NDVI (-1 to 1) *</label>
+                  <input type="number" id="pNdvi" required min="-1" max="1" step="0.001" />
+                </div>
+
+                <div class="form-group">
+                  <label for="pSolarRadiation">Solar Radiation (MJ/m&sup2;) *</label>
+                  <input type="number" id="pSolarRadiation" required min="0" step="0.01" />
+                </div>
+                <div class="form-group">
+                  <label for="pWindSpeed">Wind Speed (m/s) *</label>
+                  <input type="number" id="pWindSpeed" required min="0" step="0.01" />
+                </div>
+                <div class="form-group">
+                  <label for="pVpd">Vapor Pressure Deficit (kPa) *</label>
+                  <input type="number" id="pVpd" required min="0" step="0.01" />
+                </div>
+
+                <div class="form-group">
+                  <label for="pEt0">ET0 Ref. Evapotranspiration (mm) *</label>
+                  <input type="number" id="pEt0" required min="0" step="0.01" />
+                </div>
+                <div class="form-group">
+                  <label for="pEtc">ETc Crop Evapotranspiration (mm) *</label>
+                  <input type="number" id="pEtc" required min="0" step="0.01" />
+                </div>
+                <div class="form-group">
+                  <label for="pEta">ETa Actual Evapotranspiration (mm) *</label>
+                  <input type="number" id="pEta" required min="0" step="0.01" />
+                </div>
+                <div class="form-group">
+                  <label for="pEsi">Evaporative Stress Index *</label>
+                  <input type="number" id="pEsi" required step="0.001" />
+                </div>
+
+                <div class="form-actions full-span">
+                  <button type="submit" class="btn btn-primary" id="predictSubmitBtn">
+                    Predict Crop Stress
+                  </button>
+                  <button type="button" class="btn btn-ghost" id="clearPredictBtn">Reset Form</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Prediction Output</h3>
+                  <p class="muted-small">Live response from FastAPI ML classifier &amp; regressor.</p>
+                </div>
+              </div>
+
+              <div id="predictLoading" class="loading-box hidden">
+                <div class="spinner" aria-hidden="true"></div>
+                <span>Sending inputs to FastAPI ML model...</span>
+              </div>
+
+              <div id="predictError" class="alert-box alert-danger hidden"></div>
+
+              <div id="predictEmpty" class="empty-state">
+                <p>Enter agricultural parameters on the left (or load a sample/field) and click <strong>Predict Crop Stress</strong> to view the model's real prediction.</p>
+              </div>
+
+              <div id="predictResultPanel" class="result-panel hidden">
+                <div class="result-risk-header">
+                  <div>
+                    <span class="muted-small">Predicted Risk Category</span>
+                    <div class="risk-display">
+                      <span class="risk-badge" id="resRiskBadge">--</span>
+                      <span class="muted-small" id="resRawLevel">(Model label: --)</span>
+                    </div>
+                  </div>
+                  <div class="stress-index-box">
+                    <span class="muted-small">Stress Index (0 - 100)</span>
+                    <strong id="resStressIndex">--</strong>
+                  </div>
+                </div>
+
+                <div class="progress-track">
+                  <div class="progress-fill" id="resStressBar" style="width: 0%"></div>
+                </div>
+
+                <div class="prob-section">
+                  <h4>Class Probabilities</h4>
+                  <div id="resProbabilities" class="prob-list"></div>
+                </div>
+
+                <div class="recommendation-box">
+                  <h4>API Irrigation Recommendation</h4>
+                  <p id="resRecommendation">--</p>
+                  <p class="muted-small" id="resNote"></p>
+                </div>
+
+                <div class="save-prediction-row" id="savePredictionRow">
+                  <button type="button" class="btn btn-secondary btn-sm" id="applyPredictionToFieldBtn">
+                    Save Prediction to Selected Field &amp; History
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. IRRIGATION PRIORITY SECTION -->
+        <section id="section-priority" class="page-section">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Irrigation Priority Ranking</h3>
+                <p class="muted-small">
+                  Ranked by explicit multi-factor criteria: ML Stress Prediction (50%), Soil Moisture Deficit (30%), Crop Stage Sensitivity (10%), and Water Availability Condition (10%). Risk score alone does not determine irrigation quantity.
+                </p>
+              </div>
+              <div class="card-actions">
+                <button type="button" class="btn btn-primary btn-sm" id="priorityRefreshBtn">Refresh All Predictions</button>
+              </div>
+            </div>
+
+            <div class="criteria-strip" id="priorityWaterContext"></div>
+
+            <div class="filter-bar">
+              <input type="text" id="prioritySearch" placeholder="Search field name or ID..." />
+              <select id="priorityCropFilter">
+                <option value="">All Crops</option>
+              </select>
+              <select id="priorityRiskFilter">
+                <option value="">All Risk Levels</option>
+                <option value="HIGH">High Risk</option>
+                <option value="MEDIUM">Medium Risk</option>
+                <option value="LOW">Low Risk</option>
+              </select>
+              <select id="prioritySortSelect">
+                <option value="priority_desc">Sort: Highest Irrigation Priority</option>
+                <option value="stress_desc">Sort: Highest ML Stress Index</option>
+                <option value="moisture_asc">Sort: Lowest Soil Moisture</option>
+                <option value="name_asc">Sort: Field Name (A-Z)</option>
+              </select>
+              <label class="checkbox-inline">
+                <input type="checkbox" id="priorityHighRiskOnly" />
+                <span>High-Risk Only</span>
+              </label>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Rank</th>
+                    <th>Field ID &amp; Name</th>
+                    <th>Crop Type</th>
+                    <th>Soil Moisture</th>
+                    <th>Predicted Stress Risk</th>
+                    <th>Irrigation Priority</th>
+                    <th>Recommended Action</th>
+                    <th>Quick Action</th>
+                  </tr>
+                </thead>
+                <tbody id="priorityTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. WATER MANAGEMENT SECTION -->
+        <section id="section-water" class="page-section">
+          <div class="kpi-grid">
+            <article class="kpi-card kpi-water">
+              <span class="kpi-label">Total Available Water</span>
+              <strong class="kpi-value" id="wTotalWater">0 m&sup3;</strong>
+              <span class="kpi-meta">Configured water supply</span>
+            </article>
+            <article class="kpi-card">
+              <span class="kpi-label">Water Allocated</span>
+              <strong class="kpi-value" id="wAllocatedWater">0 m&sup3;</strong>
+              <span class="kpi-meta">Assigned to fields</span>
+            </article>
+            <article class="kpi-card kpi-low">
+              <span class="kpi-label">Remaining Water</span>
+              <strong class="kpi-value" id="wRemainingWater">0 m&sup3;</strong>
+              <span class="kpi-meta">Unallocated balance</span>
+            </article>
+            <article class="kpi-card kpi-high">
+              <span class="kpi-label">Required by High-Risk Fields</span>
+              <strong class="kpi-value" id="wHighRiskRequired">0 m&sup3;</strong>
+              <span class="kpi-meta">Estimated target volume</span>
+            </article>
+            <article class="kpi-card">
+              <span class="kpi-label">Water Availability Status</span>
+              <strong class="kpi-value" id="wStatusLabel">--</strong>
+              <span class="kpi-meta" id="wStatusMeta">Supply vs high-risk demand</span>
+            </article>
+          </div>
+
+          <div class="two-col-layout">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Water Supply &amp; Visual Allocation</h3>
+                  <p class="muted-small">Set total water volume available and monitor how much is allocated vs remaining.</p>
+                </div>
+              </div>
+
+              <form id="waterBudgetForm" class="inline-form">
+                <div class="form-group">
+                  <label for="totalWaterInput">Total Available Water Quantity (m&sup3;)</label>
+                  <div class="input-split">
+                    <input type="number" id="totalWaterInput" min="0" step="10" required />
+                    <button type="submit" class="btn btn-primary">Update Supply</button>
+                  </div>
+                </div>
+              </form>
+
+              <div class="water-visual">
+                <div class="water-visual-header">
+                  <span>Water Supply Breakdown</span>
+                  <span id="waterBarSummary">0% Allocated</span>
+                </div>
+                <div class="stacked-bar" aria-label="Water allocation breakdown">
+                  <div class="stacked-allocated" id="waterBarAllocated" style="width: 0%"></div>
+                  <div class="stacked-remaining" id="waterBarRemaining" style="width: 100%"></div>
+                </div>
+                <div class="legend-row">
+                  <span><i class="dot dot-allocated"></i> Allocated</span>
+                  <span><i class="dot dot-remaining"></i> Remaining</span>
+                </div>
+                <div class="water-demand-note" id="waterDemandNote"></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Allocate Irrigation Water</h3>
+                  <p class="muted-small">Assign water to priority fields based on stress risk, area, and soil moisture.</p>
+                </div>
+              </div>
+
+              <form id="allocationForm" class="form-grid">
+                <div class="form-group full-span">
+                  <label for="allocFieldSelect">Select Field *</label>
+                  <select id="allocFieldSelect" required></select>
+                </div>
+                <div class="form-group">
+                  <label for="allocAmountInput">Water Volume (m&sup3;) *</label>
+                  <input type="number" id="allocAmountInput" min="0" step="5" required placeholder="e.g. 150" />
+                  <span class="muted-small" id="allocEstimateHint">Estimated field need: --</span>
+                </div>
+                <div class="form-group">
+                  <label for="allocStatusSelect">Irrigation Status *</label>
+                  <select id="allocStatusSelect" required>
+                    <option value="Scheduled">Scheduled</option>
+                    <option value="Irrigated">Irrigated</option>
+                    <option value="Pending">Pending</option>
+                  </select>
+                </div>
+                <div class="form-actions full-span">
+                  <button type="submit" class="btn btn-primary">Save Allocation</button>
+                  <button type="button" class="btn btn-secondary" id="autoAllocateHighRiskBtn">
+                    Auto-Allocate High-Risk Fields
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Field Water Allocations</h3>
+                <p class="muted-small">Estimated requirement uses area, soil moisture deficit, and ML risk level.</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Field</th>
+                    <th>Stress Risk</th>
+                    <th>Soil Moisture</th>
+                    <th>Est. Need (m&sup3;)</th>
+                    <th>Allocated (m&sup3;)</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="waterTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6. ENVIRONMENTAL INSIGHTS SECTION -->
+        <section id="section-insights" class="page-section">
+          <div class="kpi-grid four-col">
+            <article class="kpi-card">
+              <span class="kpi-label">Avg. Soil Moisture</span>
+              <strong class="kpi-value" id="insAvgMoisture">--</strong>
+              <span class="kpi-meta" id="insMoistureRange">Across registered fields</span>
+            </article>
+            <article class="kpi-card">
+              <span class="kpi-label">Avg. Air Temperature</span>
+              <strong class="kpi-value" id="insAvgTemp">--</strong>
+              <span class="kpi-meta" id="insTempRange">Across registered fields</span>
+            </article>
+            <article class="kpi-card">
+              <span class="kpi-label">Avg. Relative Humidity</span>
+              <strong class="kpi-value" id="insAvgHumidity">--</strong>
+              <span class="kpi-meta" id="insHumidityRange">Across registered fields</span>
+            </article>
+            <article class="kpi-card">
+              <span class="kpi-label">Avg. 7-Day Rainfall</span>
+              <strong class="kpi-value" id="insAvgRainfall">--</strong>
+              <span class="kpi-meta" id="insRainfallRange">Across registered fields</span>
+            </article>
+          </div>
+
+          <div class="two-col-layout">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>ML Model Feature Importance</h3>
+                  <p class="muted-small" id="modelInfoMeta">Loaded from FastAPI <code>GET /model-info</code> (no synthetic contributions).</p>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" id="reloadModelInfoBtn">Reload Model Info</button>
+              </div>
+              <div id="featureImportanceContainer"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Key Environmental Stress Observations</h3>
+                  <p class="muted-small">Field conditions flagged from current soil moisture, temperature, humidity, and rainfall inputs.</p>
+                </div>
+              </div>
+              <div id="environmentalHighlightsContainer"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 7. REPORTS SECTION -->
+        <section id="section-reports" class="page-section">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Field Monitoring &amp; Exportable Report</h3>
+                <p class="muted-small">Filter fields and export complete agricultural parameters, ML risk predictions, and allocations to CSV.</p>
+              </div>
+              <div class="card-actions">
+                <button type="button" class="btn btn-primary btn-sm" id="exportCsvBtn">Export Report (CSV)</button>
+              </div>
+            </div>
+
+            <div class="filter-bar">
+              <input type="text" id="reportsSearch" placeholder="Search field name or ID..." />
+              <select id="reportsCropFilter">
+                <option value="">All Crops</option>
+              </select>
+              <select id="reportsRiskFilter">
+                <option value="">All Risk Levels</option>
+                <option value="HIGH">High Risk</option>
+                <option value="MEDIUM">Medium Risk</option>
+                <option value="LOW">Low Risk</option>
+                <option value="UNPREDICTED">Unpredicted</option>
+              </select>
+              <label class="checkbox-inline">
+                <input type="checkbox" id="reportsHighRiskOnly" />
+                <span>High-Risk Only</span>
+              </label>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Field Name</th>
+                    <th>Crop</th>
+                    <th>Growth Stage</th>
+                    <th>Soil Moisture</th>
+                    <th>Temperature</th>
+                    <th>Humidity</th>
+                    <th>Rainfall</th>
+                    <th>Stress Risk</th>
+                    <th>Irrigation Status</th>
+                  </tr>
+                </thead>
+                <tbody id="reportsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Field-Wise Prediction History</h3>
+                <p class="muted-small">Persisted in MySQL each time FastAPI returns a crop stress prediction.</p>
+              </div>
+              <div class="card-actions">
+                <select id="historyFieldSelect">
+                  <option value="">All Fields</option>
+                </select>
+                <button type="button" class="btn btn-ghost btn-sm" id="clearHistoryBtn">Clear History</button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Timestamp</th>
+                    <th>Field</th>
+                    <th>Soil Moisture</th>
+                    <th>Temp / Humidity / Rain</th>
+                    <th>Stress Risk</th>
+                    <th>Stress Index</th>
+                    <th>Recommendation</th>
+                  </tr>
+                </thead>
+                <tbody id="historyTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Lightweight User Authentication Modal -->
+  <div id="authModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+    <div class="card modal-card">
+      <div class="card-header">
+        <div>
+          <h3 id="authModalTitle">Farmer Account Access</h3>
+          <p class="muted-small">Sign in or register to store fields, water budgets, and prediction history under your MySQL account.</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="closeAuthModalBtn" aria-label="Close">Close</button>
+      </div>
+
+      <div class="auth-tabs">
+        <button type="button" class="btn btn-primary btn-sm" id="authTabLogin">Sign In</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="authTabRegister">Register</button>
+      </div>
+
+      <div id="authErrorBox" class="alert-box alert-danger hidden"></div>
+
+         <form id="loginForm" class="form-grid" style="margin-top: 12px;">
+     <div class="form-group full-span">
+       <label for="loginUsername">Username *</label>
+       <input type="text" id="loginUsername" required minlength="2" placeholder="Enter your registered name" />
+     </div>
+     <div class="form-group full-span">
+       <label for="loginPassword">Password *</label>
+       <input type="password" id="loginPassword" required placeholder="Enter your password" />
+     </div>
+     <div class="form-actions full-span">
+       <button type="submit" class="btn btn-primary" id="loginSubmitBtn">Sign In</button>
+     </div>
+   </form>
+
+   <form id="registerForm" class="form-grid hidden" style="margin-top: 12px;">
+     <div class="form-group full-span">
+       <label for="registerName">Full Name (Username) *</label>
+       <input type="text" id="registerName" required minlength="2" placeholder="e.g. Ramesh Kumar" />
+     </div>
+     <div class="form-group full-span">
+       <label for="registerMobile">Mobile Number *</label>
+       <input type="tel" id="registerMobile" required minlength="10" maxlength="15" pattern="[0-9+\-\s]{10,15}" placeholder="e.g. 9876543210" />
+     </div>
+     <div class="form-group full-span">
+       <label for="registerPassword">Password (min 6 characters) *</label>
+       <input type="password" id="registerPassword" required minlength="6" placeholder="Create a password" />
+     </div>
+     <div class="form-actions full-span">
+       <button type="submit" class="btn btn-primary" id="registerSubmitBtn">Create Account</button>
+     </div>
+   </form>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
